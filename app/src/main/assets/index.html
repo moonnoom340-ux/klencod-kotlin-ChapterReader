@@ -94,7 +94,7 @@ button:focus-visible,.chip:focus-visible{outline:2px solid var(--ink);outline-of
   <div class="err" id="err" role="alert"></div>
   <div id="hero"></div>
   <div class="grid">
-    <label class="act big"><input type="file" id="file" accept=".docx,.pdf,.txt,.md,text/plain,application/pdf"><span class="tile"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span><span class="tx"><b>كتاب جديد</b><small>Word · PDF · TXT</small></span><svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></label>
+    <label class="act big"><input type="file" id="file" multiple accept=".docx,.pdf,.txt,.md,text/plain,application/pdf"><span class="tile"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span><span class="tx"><b>كتاب جديد</b><small>Word · PDF · TXT</small></span><svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></label>
     <button class="act" id="goLib"><span class="tile t2"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="4.500" height="16" rx="1.200"/><rect x="10" y="4" width="4.500" height="16" rx="1.200"/><path d="M16.500 6.500l3.800-1 3 0"/><path d="M17 5.500l3.200 14 -3.300.8"/></svg></span><b>كتبي</b><small id="libCount"></small></button>
     <button class="act" id="goSet"><span class="tile t3"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.200"/><circle cx="9" cy="17" r="2.200"/></svg></span><b>الإعدادات</b><small>المظهر والخط</small></button>
   </div>
@@ -116,6 +116,7 @@ button:focus-visible,.chip:focus-visible{outline:2px solid var(--ink);outline-of
 </div>
 <div class="view" id="aboutview"></div>
 <div class="view" id="hlview"></div>
+<div class="view" id="onview"></div>
 <div id="reader">
   <header>
     <div class="row"><button class="ib" id="again" aria-label="الرئيسية"><svg viewBox="0 0 24 24"><path d="M3.5 11.5 12 4l8.5 7.5M5.5 10v9.5h13V10"/></svg></button><span class="t" id="title"></span></div>
@@ -130,14 +131,26 @@ var EXC=/^\s*(الفصل|الباب)\s+(التالي|السابق|القادم|�
 var PLAIN=/^\s*(الفهرس|فهرس|المراجع|المصادر|قائمة المصادر|الخاتمة|خاتمة|الملاحق|ملحق|contents|table of contents|index|bibliography|references|appendix|epilogue)\s*[:\-]?\s*$/i;
 var el=function(id){return document.getElementById(id)};
 var fs=19;
-var VIEWS=["start","libview","setview","aboutview","hlview","reader"];
+var VIEWS=["start","libview","setview","aboutview","hlview","onview","reader"];
 (function(){
   var st=document.createElement("style");
   st.textContent="#ld{position:fixed;inset:0;z-index:40;display:none;align-items:center;justify-content:center;background:rgba(10,14,30,.45);backdrop-filter:blur(3px)}#ld.on{display:flex}#ld .b{background:var(--card);color:var(--ink);border-radius:22px;padding:20px 26px;display:flex;align-items:center;gap:14px;font-weight:700;box-shadow:0 18px 44px -14px rgba(0,0,0,.55)}#ld i{width:26px;height:26px;border-radius:50%;border:3px solid var(--line);border-top-color:#4f46e5;animation:ldr .8s linear infinite}@keyframes ldr{to{transform:rotate(360deg)}}";
   document.head.appendChild(st);
-  var d=document.createElement("div");d.id="ld";d.innerHTML='<div class="b"><i></i><span id="ldt"></span></div>';document.body.appendChild(d);
+  var d=document.createElement("div");d.id="ld";d.innerHTML='<div class="b"><i></i><span id="ldt"></span><button id="ldx" style="display:none">إلغاء</button></div>';document.body.appendChild(d);
   var t=0;
-  window.loading=function(on,msg){clearTimeout(t);if(on){document.getElementById("ldt").textContent=msg||"جارٍ التحميل…";d.classList.add("on");t=setTimeout(function(){d.classList.remove("on")},90000)}else d.classList.remove("on")};
+  window.toast=function(msg){
+    var e=document.getElementById("tst");
+    if(!e){e=document.createElement("div");e.id="tst";e.style.cssText="position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:rgba(15,20,40,.92);color:#fff;padding:12px 20px;border-radius:999px;font-weight:600;z-index:50;max-width:88vw;text-align:center;line-height:1.6;transition:opacity .25s;opacity:0;pointer-events:none";document.body.appendChild(e)}
+    e.textContent=msg;e.style.opacity=1;clearTimeout(e._t);e._t=setTimeout(function(){e.style.opacity=0},3400);
+  };
+  window.loading=function(on,msg,cancel){
+    clearTimeout(t);var x=document.getElementById("ldx");
+    if(on){
+      document.getElementById("ldt").textContent=msg||"جارٍ التحميل…";
+      x.style.display=cancel?"inline-block":"none";x.onclick=cancel?function(){cancel()}:null;
+      d.classList.add("on");t=setTimeout(function(){d.classList.remove("on")},cancel?900000:90000);
+    }else{x.style.display="none";d.classList.remove("on")}
+  };
 })();
 function fail(msg){loading(false);showView("start");el("err").textContent=msg}
 function showView(n){if(n==="reader")loading(false);VIEWS.forEach(function(v){el(v).style.display=v===n?"block":"none"});document.body.classList.toggle("rd",n==="reader");window.scrollTo(0,0);if(n!=="reader"&&window.closeAllPanels)window.closeAllPanels()}
@@ -145,12 +158,27 @@ function hueOf(i){return Math.round((210+i*137.508)%360)}
 function kindOf(t){t=(t||"").trim();if(!t||t.length>=80)return null;if(/\.{3,}|…|·{3,}/.test(t))return null;if(PLAIN.test(t))return"plain";if(CH.test(t)&&!EXC.test(t))return"ch";return null}
 
 function fromText(s){
-  var out=[];
-  s.replace(/\r\n?/g,"\n").split("\n").forEach(function(line){
-    if(!line.trim())return;
-    var p=document.createElement("p");p.textContent=line;p.dir="auto";
-    out.push({node:p,kind:kindOf(line),txt:true});
-  });
+  var out=[],lines=s.replace(/\r\n?/g,"\n").split("\n"),blanks=0,i;
+  for(i=0;i<lines.length;i++)if(!lines[i].trim())blanks++;
+  var blocks=[],cur=[];
+  if(lines.length>40&&blanks>=lines.length*0.1){
+    lines.forEach(function(l){if(l.trim())cur.push(l.trim());else if(cur.length){blocks.push(cur);cur=[]}});
+    if(cur.length)blocks.push(cur);
+  }
+  function add(t){
+    var p=document.createElement("p");p.textContent=t;p.dir="auto";
+    out.push({node:p,kind:kindOf(t),txt:true});
+  }
+  var wrapped=blocks.length&&blocks.some(function(b){return b.length>1});
+  if(wrapped){
+    blocks.forEach(function(b){
+      if(b.length===1){add(b[0]);return}
+      var avg=b.reduce(function(a,l){return a+l.length},0)/b.length;
+      add(avg>55?b.join(" "):b.join("\n"));
+    });
+  }else{
+    lines.forEach(function(line){if(line.trim())add(line)});
+  }
   return out;
 }
 function fromHtml(h){
@@ -214,7 +242,7 @@ function openBook(f){
     window.openPdf(f,n);
   }else{fail("هذه الصيغة غير مدعومة بعد.")}
 }
-el("file").onchange=function(e){var f=e.target.files[0];if(f)openBook(f)};
+el("file").onchange=function(e){var fl=e.target.files;if(!fl||!fl.length)return;if(fl.length>1){window.importMany(fl);e.target.value=""}else openBook(fl[0])};
 function setFs(d){fs=Math.max(14,Math.min(34,fs+d));document.documentElement.style.setProperty("--fs",fs+"px")}
 el("again").onclick=function(){showView("start");el("file").value=""};
 </script>
@@ -224,5 +252,7 @@ el("again").onclick=function(){showView("start");el("file").value=""};
 <script src="lib.js"></script>
 <script src="ink.js"></script>
 <script src="about.js"></script>
+<script src="plan.js"></script>
+<script src="online.js"></script>
 </body>
 </html>

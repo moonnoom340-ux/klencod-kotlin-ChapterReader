@@ -113,15 +113,49 @@ function ptNodes(x){
   if(!x.nodes)x.nodes=x.out.map(function(t){var p=document.createElement("p");p.textContent=t;p.dir="auto";return p});
   return x.nodes;
 }
+function freePage(d){
+  var c=d.querySelector("canvas:not(.ink)");if(c){c.width=c.height=0;c.remove()}
+  var k=d.querySelector("canvas.ink");if(k){k.width=k.height=0;k.remove()}
+  d.done=0;
+}
+function pagesInfo(s,e){
+  if(B.type==="pdf")return{from:s+1,to:e,count:e-s,approx:false};
+  var a=B.cum[s],z=B.cum[e],from=Math.floor(a+1e-9)+1,to=Math.max(from,Math.ceil(z-1e-9));
+  return{from:from,to:to,count:Math.max(1,Math.round(z-a)),approx:true};
+}
+window.__pagesOf=function(i){var e=i+1<B.bounds.length?B.bounds[i+1].s:B.n;return pagesInfo(B.bounds[i].s,e)};
+window.fillPt=function(sec){
+  var pt=sec.querySelector(".in.pt");if(!pt||!B||B.type!=="pdf"||pt.getAttribute("data-f"))return;
+  pt.setAttribute("data-f","1");
+  sec.querySelectorAll(".pg").forEach(function(d){ptNodes(B.list[+d.getAttribute("data-u")].x).forEach(function(p){if(!p.parentNode||p.parentNode!==pt)pt.appendChild(p)})});
+};
+window.releaseBook=function(){
+  if(!B)return;
+  if(B.io)B.io.disconnect();if(B.io2)B.io2.disconnect();
+  document.querySelectorAll("#book .pg").forEach(freePage);
+  el("book").innerHTML="";el("chips").innerHTML="";
+  if(B.doc){try{B.doc.destroy()}catch(x){}}
+  B=null;window.BOOK=null;
+};
 function render(){
   var book=el("book"),chips=el("chips"),n=B.n;
   book.innerHTML="";chips.innerHTML="";window.lastAct=-1;
-  if(B.io)B.io.disconnect();
-  if(B.type==="pdf")B.io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting&&!e.target.done){e.target.done=1;window.paintPage(e.target);if(window.inkRedraw)window.inkRedraw(e.target)}})},{rootMargin:"800px"});
-  var ci=0;
+  if(B.io)B.io.disconnect();if(B.io2)B.io2.disconnect();
+  if(B.type==="pdf"){
+    B.io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting&&!e.target.done){e.target.done=1;window.paintPage(e.target);if(window.inkRedraw)window.inkRedraw(e.target)}})},{rootMargin:"1000px"});
+    B.io2=new IntersectionObserver(function(es){es.forEach(function(e){if(!e.isIntersecting&&e.target.done)freePage(e.target)})},{rootMargin:"3500px"});
+  }
+  var ci=0,nCol=B.bounds.filter(function(x){return x.colored}).length;
   B.bounds.forEach(function(b,i){
-    var e=i+1<B.bounds.length?B.bounds[i+1].s:n,s=document.createElement("section"),h=0,k;
+    var e=i+1<B.bounds.length?B.bounds[i+1].s:n,s=document.createElement("section"),h=0,k,pgI=b.colored?pagesInfo(b.s,e):null;
     if(b.colored){h=hueOf(ci);s.className="ch";s.id="c"+ci;s.style.setProperty("--h",h)}else s.className="pre";
+    if(b.colored){
+      var bn=document.createElement("div"),b1=document.createElement("b"),b2=document.createElement("span");
+      bn.className="sbn";
+      b1.textContent=b.title+(B.split.mode==="days"?" من "+nCol:"");
+      b2.textContent=(pgI.approx?"≈ ":"")+pgI.count+" صفحة"+(pgI.to>pgI.from?" · من "+pgI.from+" إلى "+pgI.to:" · صفحة "+pgI.from);
+      bn.appendChild(b1);bn.appendChild(b2);s.appendChild(bn);
+    }
     if(B.type==="text"){
       var inner=document.createElement("div");inner.className="in";
       for(k=b.s;k<e;k++)inner.appendChild(B.units[k].it.node);
@@ -131,8 +165,8 @@ function render(){
       for(k=b.s;k<e;k++){
         var it=B.list[k],v=it.p.getViewport({scale:1}),d=document.createElement("div");
         d.className="pg";d.p=it.p;d.setAttribute("data-u",k);d.style.aspectRatio=v.width+"/"+v.height;
-        s.appendChild(d);B.io.observe(d);
-        ptNodes(it.x).forEach(function(p){pt.appendChild(p);if(p.dataset.tr)shown=true});
+        s.appendChild(d);B.io.observe(d);B.io2.observe(d);
+        if(it.x.nodes)it.x.nodes.forEach(function(p){pt.appendChild(p);if(p.dataset.tr)shown=true});
       }
       if(shown)pt.className+=" show";
       s.appendChild(pt);
@@ -140,7 +174,7 @@ function render(){
     book.appendChild(s);
     if(b.colored){
       var c=document.createElement("button");c.className="chip";c.style.setProperty("--h",h);
-      c.textContent=(ci+1)+". "+(b.title.length>22?b.title.slice(0,22)+"…":b.title);
+      c.textContent=(ci+1)+". "+(b.title.length>14?b.title.slice(0,14)+"…":b.title)+" · "+pgI.count+" ص";
       c.onclick=function(){s.scrollIntoView({behavior:"smooth"})};
       chips.appendChild(c);ci++;
     }
@@ -153,6 +187,7 @@ function recompute(keep){
   var a=keep?anchor():null;
   B.bounds=compute();render();status();
   if(a!==null){var x=document.querySelector('#book [data-u="'+a+'"]');if(x)window.scrollTo(0,Math.max(0,x.getBoundingClientRect().top+scrollY-150))}
+  B.ver=(B.ver||0)+1;
   if(keep&&window.saveNow)window.saveNow();
   track();
 }
@@ -160,8 +195,8 @@ function recompute(keep){
 /* ---------- loading ---------- */
 function build(spec,ps){
   var b={type:spec.type,name:spec.name,outline:spec.outline||[],body:spec.body||0,
-    split:{mode:"auto",pn:10,dn:30,marks:[]}};
-  if(ps&&ps.mode){b.split.mode=ps.mode;b.split.pn=ps.pn||10;b.split.dn=ps.dn||30;b.split.marks=(ps.marks||[]).slice()}
+    split:{mode:"auto",pn:10,dn:30,marks:[],start:0}};
+  if(ps&&ps.mode){b.split.mode=ps.mode;b.split.pn=ps.pn||10;b.split.dn=ps.dn||30;b.split.marks=(ps.marks||[]).slice();b.split.start=ps.start||0}
   if(spec.type==="text"){
     b.items=spec.items;
     b.units=spec.items.map(function(it,k){var t=(it.node.textContent||"").trim();it.node.setAttribute("data-u",k);return{t:t,it:it}});
@@ -174,13 +209,15 @@ function build(spec,ps){
   }
   b.n=b.lens.length;
   b.totalWt=b.wt.reduce(function(a,c){return a+c},0)||1;
+  b.cum=[0];for(var q=0;q<b.n;q++)b.cum.push(b.cum[q]+b.wt[q]);
   return b;
 }
 window.loadBook=function(spec){
   (window.splitReady||Promise.resolve()).then(function(){
     var ps=window.__pendingSplit;window.__pendingSplit=null;
     var ph=window.__pendingHl;window.__pendingHl=null;
-    B=window.BOOK=build(spec,ps);
+    if(B){if(B.io)B.io.disconnect();if(B.io2)B.io2.disconnect();if(B.doc&&B.doc!==spec.doc){try{B.doc.destroy()}catch(x){}}}
+    B=window.BOOK=build(spec,ps);B.doc=spec.doc||null;
     B.hl=(ph&&ph.ink&&ph.txt)?ph:{ink:{},txt:[]};
     B.bounds=compute();render();status();
     el("title").textContent=spec.name;showView("reader");track();
@@ -204,7 +241,7 @@ P.innerHTML='<div class="grip"></div><div class="sh-head"><h3>تقسيم الك�
 '<div class="pre-chips" id="sq"></div>'+
 '<div class="rowcard"><div class="tx"><b>تعليم الأقسام بيدك</b><small>اضغط الفقرة أو الصفحة التي يبدأ منها قسم جديد</small></div><button id="sk">ابدأ</button></div>'+
 '<div class="pv" id="spv"></div><div class="sum" id="ss"></div>'+
-'<div class="foot"><button id="sc">مسح العلامات</button></div>';
+'<div class="foot"><button id="spn">جدول الأقسام</button><button id="sc">مسح العلامات</button></div>';
 document.body.appendChild(P);
 var BD=document.createElement("div");BD.id="bd";document.body.appendChild(BD);
 var MK=document.createElement("div");MK.id="mkbar";
@@ -232,7 +269,14 @@ function status(){
     d.style.background=b.colored?"hsl("+hueOf(ci++)+" 70% 52%)":"var(--line)";
     pv.appendChild(d);
   });
-  el("ss").textContent=B.colored+" قسماً ملوّناً · "+B.how+(B.split.marks.length?" · "+B.split.marks.length+" علامة يدوية":"");
+  var tp=B.type==="pdf"?B.n:Math.max(1,Math.round(tot)),avg=B.colored?Math.round(tp/B.colored*10)/10:0,m=B.split.mode,tx;
+  if(m==="days")tx="خطة "+B.split.dn+" يوماً · نحو "+avg+" صفحة في اليوم";
+  else if(m==="pages")tx="كل "+B.split.pn+" صفحة · "+B.colored+" قسماً";
+  else if(m==="manual")tx=B.colored+" قسماً بتعليمك";
+  else tx=B.colored+" قسماً ملوّناً · "+B.how+" · بمتوسط "+avg+" صفحة للقسم";
+  tx+=" · الكتاب "+(B.type==="text"?"≈ ":"")+tp+" صفحة";
+  if(B.split.marks.length)tx+=" · "+B.split.marks.length+" علامة يدوية";
+  el("ss").textContent=tx;
 }
 var PRE={pages:[5,10,20,30],days:[7,15,30,60,90]};
 function syncPanel(){
@@ -255,7 +299,7 @@ function setMark(on){
   mark=on;document.body.classList.toggle("mkon",on);MK.style.display=on?"flex":"none";
   if(on)P.classList.remove("on");
 }
-document.querySelectorAll("#sm button").forEach(function(b){b.onclick=function(){B.split.mode=b.dataset.m;syncPanel();recompute(true)}});
+document.querySelectorAll("#sm button").forEach(function(b){b.onclick=function(){B.split.mode=b.dataset.m;if(B.split.mode==="days"&&!B.split.start)B.split.start=Date.now();syncPanel();recompute(true)}});
 var tmr2=null;
 function bump(d){
   var m=B.split.mode;if(m!=="pages"&&m!=="days")return;

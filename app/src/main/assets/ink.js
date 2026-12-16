@@ -10,7 +10,7 @@ if(!/^#[0-9a-fA-F]{6}$/.test(color))color=COLORS[0];
 if(!(size>=0&&size<=2))size=1;
 function Bk(){return window.BOOK}
 function H(){var b=Bk();if(!b)return null;if(!b.hl)b.hl={ink:{},txt:[]};return b.hl}
-function save(){if(window.saveNow)window.saveNow()}
+function save(){var b=Bk();if(b)b.ver=(b.ver||0)+1;if(window.saveNow)window.saveNow()}
 function isText(){return Bk()&&Bk().type==="text"}
 function sv(p){return '<svg viewBox="0 0 24 24">'+p+'</svg>'}
 function rgba(hex,a){var n=parseInt(hex.slice(1),16);return "rgba("+(n>>16&255)+","+(n>>8&255)+","+(n&255)+","+a+")"}
@@ -106,7 +106,7 @@ window.closeSplit=function(){
   return oldCS?oldCS():false;
 };
 window.sheetOpen=function(){return S.classList.contains("on")||(oldSO?oldSO():false)};
-window.showView=function(n){if(n!=="reader"){penOff();undo=[];redo=[];sync()}return oldSV.apply(this,arguments)};
+window.showView=function(n){if(n!=="reader"){penOff();undo=[];redo=[];sync();if(window.releaseBook&&document.getElementById("reader").style.display==="block")window.releaseBook()}return oldSV.apply(this,arguments)};
 var hb=document.createElement("button");hb.className="ib";hb.id="bpen";hb.setAttribute("aria-label","أقلام التظليل");hb.innerHTML=sv(IC.pen);
 hb.onclick=function(){pen?penOff():penOn()};
 document.querySelector(".row").appendChild(hb);

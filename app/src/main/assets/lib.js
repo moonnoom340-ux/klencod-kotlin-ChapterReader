@@ -20,9 +20,12 @@ function pos(){
   var s=secs[k],top=s.getBoundingClientRect().top,m=document.documentElement.scrollHeight-innerHeight;
   return{ch:k,f:Math.max(0,140-top)/Math.max(1,s.offsetHeight),pct:m>0?scrollY/m:0};
 }
+var lastSig="";
 function saveNow(){
   if(!DB||!cur||!cur.ready||!shown())return;
   var p=pos();if(!p)return;
+  var sig=cur.id+"|"+p.ch+"|"+Math.round(p.f*300)+"|"+(window.BOOK?window.BOOK.ver||0:0);
+  if(sig===lastSig)return;lastSig=sig;
   try{st("books","readwrite").put({id:cur.id,name:cur.name,at:Date.now(),pos:p,chs:document.querySelectorAll(".ch").length,split:window.BOOK?window.BOOK.split:null,hl:window.BOOK?window.BOOK.hl:null})}catch(e){}
 }
 window.saveNow=function(){saveNow()};
@@ -95,6 +98,14 @@ function hero(a){
   }
   h.appendChild(c);
 }
+var libBooks=[],libQ="";
+function renderLib(){
+  var l=el("liblist");l.innerHTML="";
+  var q=libQ.trim().toLowerCase(),a=q?libBooks.filter(function(m){return m.name.toLowerCase().indexOf(q)>=0}):libBooks;
+  if(!libBooks.length)l.appendChild(mk("p","muted","لا توجد كتب بعد. اضغط «كتاب جديد» أو زر + في الأعلى لإضافة عدة كتب دفعة واحدة."));
+  else if(!a.length)l.appendChild(mk("p","muted","لا توجد نتائج مطابقة."));
+  a.forEach(function(m){l.appendChild(card(m,true))});
+}
 function all(){return rq(st("books","readonly").getAll()).then(function(a){a.sort(function(x,y){return y.at-x.at});return a})}
 function refresh(){
   if(!DB)return Promise.resolve();
@@ -103,9 +114,7 @@ function refresh(){
     el("libCount").textContent=a.length?a.length+" كتاب":"فارغة";
     var r=el("recent");r.innerHTML="";
     if(a.length>1){r.appendChild(mk("h3","sec-t","آخر الكتب"));a.slice(1,4).forEach(function(m){r.appendChild(card(m,false))})}
-    var l=el("liblist");l.innerHTML="";
-    if(!a.length)l.appendChild(mk("p","muted","لا توجد كتب بعد. اضغط «كتاب جديد» من الرئيسية."));
-    a.forEach(function(m){l.appendChild(card(m,true))});
+    libBooks=a;renderLib();
   });
 }
 
@@ -133,15 +142,76 @@ window.goBack=function(){
   if(window.closeSplit&&window.closeSplit())return true;
   var tp=document.getElementById("tp");
   if(tp&&tp.classList.contains("on")){tp.classList.remove("on");return true}
-  if(el("reader").style.display==="block"){var to=window.__from==="libview"?"libview":"start";saveNow();cur=null;window.__from="start";showView(to);setTimeout(refresh,300);return true}
+  if(el("reader").style.display==="block"){var to=(window.__from==="libview"||window.__from==="onview")?window.__from:"start";saveNow();cur=null;window.__from="start";showView(to);setTimeout(refresh,300);return true}
+  if(el("onview")&&el("onview").style.display==="block"){if(window.onBack&&window.onBack())return true;showView("start");refresh();return true}
   if(el("aboutview").style.display==="block"){showView("setview");return true}
   if(el("hlview")&&el("hlview").style.display==="block"){window.closeHl();return true}
   if(el("libview").style.display==="block"||el("setview").style.display==="block"){showView("start");refresh();return true}
   return false;
 };
 
+/* ---- adding many books at once ---- */
+window.importMany=function(files){
+  var arr=Array.prototype.slice.call(files),n=arr.length,i=0,added=0,dup=0,bad=0;
+  if(!n)return Promise.resolve();
+  if(!DB){fail("تعذّر الوصول إلى التخزين.");return Promise.resolve()}
+  function next(){
+    if(i>=n)return Promise.resolve();
+    var f=arr[i++];
+    loading(true,"جارٍ إضافة الكتب "+i+" / "+n);
+    var ext=(f.name.split(".").pop()||"").toLowerCase();
+    if(["pdf","docx","txt","md"].indexOf(ext)<0){bad++;return next()}
+    var id=f.name+"|"+f.size;
+    return rq(st("books","readonly").get(id)).then(function(old){
+      if(old){dup++;return}
+      return rq(st("files","readwrite").put({id:id,blob:f})).then(function(){
+        return rq(st("books","readwrite").put({id:id,name:f.name,at:Date.now()-(n-i),pos:null,chs:0,split:null,hl:null}));
+      }).then(function(){added++});
+    }).catch(function(){bad++}).then(next);
+  }
+  return next().then(function(){
+    loading(false);showView("libview");refresh();
+    toast("تمت إضافة "+added+" كتاب"+(dup?" · "+dup+" موجود مسبقاً":"")+(bad?" · "+bad+" غير مدعوم":""));
+  });
+};
+(function(){
+  var top=document.querySelector("#libview .top");if(!top)return;
+  var lb=document.createElement("label");lb.className="ib";lb.setAttribute("aria-label","إضافة عدة كتب");lb.style.cursor="pointer";
+  lb.innerHTML='<input type="file" id="fileMany" multiple accept=".docx,.pdf,.txt,.md,text/plain,application/pdf" style="position:absolute;opacity:0;width:1px;height:1px"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>';
+  top.appendChild(lb);
+  var q=document.createElement("input");q.type="search";q.id="libq";q.placeholder="ابحث في كتبي…";
+  q.style.cssText="width:100%;margin:0 0 12px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);font:inherit";
+  top.parentNode.insertBefore(q,top.nextSibling);
+  q.oninput=function(){libQ=q.value;renderLib()};
+  document.getElementById("fileMany").onchange=function(e){var fl=e.target.files;if(fl&&fl.length)window.importMany(fl);e.target.value=""};
+})();
+
+/* ---- importing a downloaded / picked file ---- */
+window.importFile=function(f,o){
+  o=o||{};
+  var id=f.name+"|"+f.size;
+  var put=rq(st("files","readwrite").put({id:id,blob:f}));
+  if(!o.open){
+    return put.then(function(){return rq(st("books","readonly").get(id))}).then(function(old){
+      if(old)return;
+      return rq(st("books","readwrite").put({id:id,name:f.name,at:Date.now(),pos:null,chs:0,split:null,hl:null}));
+    }).then(refresh);
+  }
+  window.__from=o.from||"start";
+  window.__pendingSplit=null;window.__pendingHl=null;
+  var c=cur={id:id,name:f.name,ready:false};
+  window.splitReady=put.then(function(){return rq(st("books","readonly").get(id))}).then(function(old){
+    window.__pendingSplit=old&&old.split||null;window.__pendingHl=old&&old.hl||null;
+    var p=old&&old.pos;
+    whenShown(function(){if(c!==cur)return;if(p)restore(p);else setTimeout(function(){c.ready=true},800)});
+  }).catch(function(){});
+  openBook(f);
+  return window.splitReady;
+};
+
 /* ---- saving a newly picked book ---- */
 el("file").addEventListener("change",function(e){
+  if(e.target.files&&e.target.files.length>1)return;
   window.splitReady=null;window.__pendingSplit=null;window.__pendingHl=null;window.__from="start";
   var f=e.target.files[0];if(!f||!DB)return;
   var id=f.name+"|"+f.size,c=cur={id:id,name:f.name,ready:false};
