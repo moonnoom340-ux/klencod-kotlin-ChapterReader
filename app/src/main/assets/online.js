@@ -27,7 +27,7 @@ V.innerHTML='<div class="top"><button class="ib" id="back4" aria-label="رجوع
 '<div class="o-s"><input id="oq" type="search" placeholder="ابحث عن كتاب أو مؤلف…"><button class="ib" id="ogo" aria-label="بحث"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></button></div>'+
 '<div class="o-ch" id="olang"></div><div class="o-ch" id="ocat"></div>'+
 '<div id="ost" class="muted"></div><div id="olist"></div><button class="o-m" id="omore" style="display:none">عرض المزيد</button>'+
-'<div class="card o-u"><b>إضافة من رابط مباشر</b><div class="o-note" style="margin:4px 0 0">رابط ملف PDF أو Word أو TXT</div><div class="o-s"><input id="ourl" type="url" dir="ltr" placeholder="https://…"><button class="ib" id="ourlgo" aria-label="تحميل"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg></button></div></div>'+
+'<div class="card o-u"><b>إضافة من رابط مباشر</b><div class="o-note" style="margin:4px 0 0">رابط ملف PDF أو EPUB أو Word أو TXT</div><div class="o-s"><input id="ourl" type="url" dir="ltr" placeholder="https://…"><button class="ib" id="ourlgo" aria-label="تحميل"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg></button></div></div>'+
 '<p class="o-note">المصدر: Internet Archive (archive.org). تتوفر الكتب المفتوحة والمتاحة للتحميل فقط. تأكد من حق استخدام أي كتاب في بلدك.</p>';
 var backIc=document.querySelector("#start .brand .logo");
 var E=function(i){return document.getElementById(i)};
@@ -104,16 +104,17 @@ function mb(n){return n>=1048576?(n/1048576).toFixed(n>=10485760?0:1)+" MB":Math
 function safeName(t){return String(t).replace(/[\\\/:*?"<>|%#\n\r]+/g," ").replace(/\s+/g," ").trim().slice(0,80)||"book"}
 function plain(h){try{return new DOMParser().parseFromString(String(h||""),"text/html").body.textContent.replace(/\s+/g," ").trim()}catch(e){return""}}
 function pick(files){
-  var out=[],txt=0,pdf=0;
+  var out=[],txt=0,pdf=0,epb=0;
   (files||[]).forEach(function(f){
     var n=f.name||"",low=n.toLowerCase(),size=+f.size||0;
     if(!size||f.private==="true")return;
-    if(/\.pdf$/.test(low)){out.push({name:n,kind:"pdf",size:size,label:/image/i.test(f.format||"")?"PDF مصوّر":"PDF"})}
+    if(/\.epub$/.test(low)){out.push({name:n,kind:"epub",size:size,label:"EPUB · نص قابل للتشكيل والتظليل"})}
+    else if(/\.pdf$/.test(low)){out.push({name:n,kind:"pdf",size:size,label:/image/i.test(f.format||"")?"PDF مصوّر":"PDF"})}
     else if(/_djvu\.txt$/.test(low)){out.push({name:n,kind:"txt",size:size,label:"نص مستخرج (OCR) · خفيف وسريع"})}
     else if(/\.docx$/.test(low)){out.push({name:n,kind:"docx",size:size,label:"Word"})}
   });
-  out.sort(function(a,b){var o={pdf:0,txt:1,docx:2};return o[a.kind]-o[b.kind]||(a.label==="PDF"?0:1)-(b.label==="PDF"?0:1)||b.size-a.size});
-  return out.filter(function(f){if(f.kind==="pdf"){return ++pdf<=2}if(f.kind==="txt"){return ++txt<=1}return true}).slice(0,5);
+  out.sort(function(a,b){var o={epub:0,pdf:1,txt:2,docx:3};return o[a.kind]-o[b.kind]||(a.label==="PDF"?0:1)-(b.label==="PDF"?0:1)||b.size-a.size});
+  return out.filter(function(f){if(f.kind==="epub"){return ++epb<=1}if(f.kind==="pdf"){return ++pdf<=2}if(f.kind==="txt"){return ++txt<=1}return true}).slice(0,5);
 }
 function dl(url,signal,prog){
   return fetch(url,{signal:signal}).then(function(r){
@@ -149,7 +150,7 @@ function copy(t,b){
   if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(ok).catch(fb);else fb();
 }
 function fileUrl(id,name){return API+"download/"+encodeURIComponent(id)+"/"+name.split("/").map(encodeURIComponent).join("/")}
-function ext(k){return k==="pdf"?".pdf":k==="docx"?".docx":".txt"}
+function ext(k){return k==="pdf"?".pdf":k==="docx"?".docx":k==="epub"?".epub":".txt"}
 function openDetail(it){
   var box=E("odb");box.innerHTML="";
   var h=mkEl("div","od-h"),img=document.createElement("img"),t=mkEl("div");
@@ -191,8 +192,8 @@ E("ourlgo").onclick=function(){
   var u=E("ourl").value.trim();
   if(!/^https?:\/\//i.test(u)){toast("اكتب رابطاً صحيحاً يبدأ بـ https://");return}
   var nm=decodeURIComponent((u.split("?")[0].split("/").pop()||"book"));
-  var m=nm.match(/\.(pdf|docx|txt)$/i);
-  if(!m){toast("الرابط يجب أن ينتهي بـ pdf أو docx أو txt");return}
+  var m=nm.match(/\.(pdf|docx|txt|epub)$/i);
+  if(!m){toast("الرابط يجب أن ينتهي بـ pdf أو epub أو docx أو txt");return}
   download(u,safeName(nm.replace(/\.[^.]+$/,""))+"."+m[1].toLowerCase(),true,"onview");
 };
 window.__onTest={pick:pick,qstr:qstr,Q:Q,fileUrl:fileUrl};

@@ -2,7 +2,7 @@
 (function(){
 var W_B=/^\s*(كتاب|المبحث|المطلب|الدرس|المجلس|الحلقة|الجزء|القسم|المسألة|مسألة|الخطبة|الموضوع|سورة|السورة|فائدة|باب|فصل|lesson|part|section|book)(\s+|:|-|$)/i;
 var PLAIN2=/^\s*(المقدمة|مقدمة|تمهيد|الإهداء|إهداء|تقديم|preface|foreword|introduction|dedication|acknowledg(e)?ments)\s*[:\-]?\s*$/i;
-var LABEL={outline:"من فهرس الكتاب المدمج",A:"من عناوين الفصول",B:"من عناوين موسّعة (كتاب، مبحث، درس…)",C:"من شكل العناوين",Aloose:"من أوائل الصفحات",fallback:"تقسيم متساوٍ (لم تُوجد عناوين)"};
+var LABEL={E:"من فهرس الكتاب (EPUB)",outline:"من فهرس الكتاب المدمج",A:"من عناوين الفصول",B:"من عناوين موسّعة (كتاب، مبحث، درس…)",C:"من شكل العناوين",Aloose:"من أوائل الصفحات",fallback:"تقسيم متساوٍ (لم تُوجد عناوين)"};
 var B=null,mark=false;
 
 
@@ -57,6 +57,7 @@ function trimToc(bs){
 }
 function headsFor(tier){
   var H=new Array(B.n),k;
+  if(tier==="E"){(B.starts||[]).forEach(function(o){if(o.u<B.n&&!H[o.u])H[o.u]={k:o.plain?"plain":"ch",t:o.t}});return H}
   if(tier==="outline"){
     B.outline.forEach(function(o){if(o.page<B.n&&!H[o.page])H[o.page]={k:(kindOf(o.title)==="plain"||PLAIN2.test(o.title))?"plain":"ch",t:o.title}});
     return H;
@@ -93,7 +94,7 @@ function withMarks(bs){
 function compute(){
   var sp=B.split,res=null,how="";
   if(sp.mode==="auto"){
-    var tiers=B.type==="pdf"?["outline","A","B","C","Aloose"]:["A","B","C"];
+    var tiers=B.type==="pdf"?["outline","A","B","C","Aloose"]:(B.starts&&B.starts.length>1?["E","A","B","C"]:["A","B","C"]);
     for(var i=0;i<tiers.length&&!res;i++){res=tierResult(tiers[i]);if(res)how=LABEL[tiers[i]]}
     if(!res){res=byWeight(Math.min(10,Math.max(1,B.totalWt/6)),"الجزء");how=LABEL.fallback}
   }else if(sp.mode==="pages"){res=byWeight(sp.pn,"الجزء");how="كل "+sp.pn+" صفحة"}
@@ -217,7 +218,7 @@ window.loadBook=function(spec){
     var ps=window.__pendingSplit;window.__pendingSplit=null;
     var ph=window.__pendingHl;window.__pendingHl=null;
     if(B){if(B.io)B.io.disconnect();if(B.io2)B.io2.disconnect();if(B.doc&&B.doc!==spec.doc){try{B.doc.destroy()}catch(x){}}}
-    B=window.BOOK=build(spec,ps);B.doc=spec.doc||null;
+    B=window.BOOK=build(spec,ps);B.doc=spec.doc||null;B.starts=spec.starts||null;
     B.hl=(ph&&ph.ink&&ph.txt)?ph:{ink:{},txt:[]};
     B.bounds=compute();render();status();
     el("title").textContent=spec.name;showView("reader");track();
