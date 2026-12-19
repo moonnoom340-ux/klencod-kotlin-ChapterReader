@@ -120,6 +120,7 @@ class MainActivity : AppCompatActivity() {
         val w = WebView(this)
         w.settings.javaScriptEnabled = true
         w.settings.domStorageEnabled = true
+        w.addJavascriptInterface(SiteBridge(), "SiteBridge")
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(w, true)
         w.webViewClient = object : WebViewClient() {
@@ -154,12 +155,56 @@ class MainActivity : AppCompatActivity() {
         siteWeb = null
     }
 
+    private var dlToken: String? = null
+    private var dlFile: File? = null
+    private var dlOut: java.io.OutputStream? = null
+
+    private fun toastLong(msg: String) {
+        Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+    }
+
+    // Recognise the real file type from its first bytes (some sites send PDFs as octet-stream)
+    private fun sniff(f: File): String? {
+        return try {
+            f.inputStream().use { ins ->
+                val b = ByteArray(2048)
+                val n = ins.read(b)
+                if (n < 4) {
+                    null
+                } else {
+                    val head = String(b, 0, n, Charsets.ISO_8859_1)
+                    if (head.startsWith("%PDF")) {
+                        ".pdf"
+                    } else if (head.startsWith("PK")) {
+                        if (head.contains("application/epub+zip")) ".epub"
+                        else if (head.contains("word/") || head.contains("[Content_Types].xml")) ".docx"
+                        else null
+                    } else {
+                        null
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun cleanName(raw: String, kind: String): String {
+        var n = raw
+        for (x in listOf(".bin", ".pdf", ".epub", ".docx", ".txt")) {
+            if (n.lowercase().endsWith(x)) n = n.substring(0, n.length - x.length)
+        }
+        n = n.replace(Regex("[\\\\/:*?\"<>|]"), " ").trim()
+        if (n.isEmpty()) n = "book"
+        return n + kind
+    }
+
     private fun startSiteDownload(url: String, ua: String?, cd: String?, mime: String?, referer: String?) {
         if (!(url.startsWith("http://") || url.startsWith("https://"))) {
-            Toast.makeText(this, "تعذّر تحميل هذا الملف من داخل التطبيق", Toast.LENGTH_LONG).show()
+            toastLong("تعذّر تحميل هذا الملف من داخل التطبيق")
             return
         }
-        Toast.makeText(this, "جارٍ تحميل الكتاب…", Toast.LENGTH_LONG).show()
+        toastLong("جارٍ تحميل الكتاب…")
         Thread {
             try {
                 val conn = URL(url).openConnection() as HttpURLConnection
@@ -167,35 +212,105 @@ class MainActivity : AppCompatActivity() {
                 conn.connectTimeout = 30000
                 conn.readTimeout = 120000
                 if (ua != null) conn.setRequestProperty("User-Agent", ua)
+                conn.setRequestProperty("Accept", "text/html,application/xhtml+xml,application/pdf,application/epub+zip,*/*;q=0.8")
+                conn.setRequestProperty("Accept-Language", "ar,en;q=0.8")
                 val cookie = CookieManager.getInstance().getCookie(url)
                 if (cookie != null) conn.setRequestProperty("Cookie", cookie)
                 if (referer != null) conn.setRequestProperty("Referer", referer)
                 val code = conn.responseCode
                 if (code !in 200..299) throw Exception("http $code")
-                val type = (mime ?: conn.contentType ?: "").lowercase()
-                var name = URLUtil.guessFileName(url, cd, mime).removeSuffix(".bin")
-                val lower = name.lowercase()
-                val ext = when {
-                    lower.endsWith(".pdf") || lower.endsWith(".epub") || lower.endsWith(".docx") || lower.endsWith(".txt") -> ""
-                    type.contains("pdf") -> ".pdf"
-                    type.contains("epub") -> ".epub"
-                    type.contains("wordprocessingml") -> ".docx"
-                    else -> null
-                }
-                if (ext == null) throw Exception("type")
-                name = name.replace(Regex("[\\\\/:*?\"<>|]"), " ").trim() + ext
                 val dir = File(cacheDir, "dl")
                 dir.mkdirs()
                 val f = File(dir, System.currentTimeMillis().toString())
                 conn.inputStream.use { input -> f.outputStream().use { out -> input.copyTo(out) } }
-                val finalName = name
-                runOnUiThread { handleDownloaded(f, finalName, type) }
+                val kind = sniff(f) ?: throw Exception("not a book file")
+                val finalName = cleanName(URLUtil.guessFileName(url, cd, mime), kind)
+                runOnUiThread { handleDownloaded(f, finalName, mime ?: "") }
             } catch (e: Exception) {
-                runOnUiThread {
-                    Toast.makeText(this@MainActivity, "تعذّر تحميل الكتاب. جرّب مرة أخرى.", Toast.LENGTH_LONG).show()
-                }
+                val why = e.message ?: e.javaClass.simpleName
+                runOnUiThread { pageFetchDownload(url, cd, mime, why) }
             }
         }.start()
+    }
+
+    // Second attempt: fetch the file from inside the site's own page (same cookies, headers and network stack as the browser)
+    private fun pageFetchDownload(url: String, cd: String?, mime: String?, firstError: String) {
+        val w = siteWeb
+        if (w == null) {
+            toastLong("تعذّر التحميل: $firstError")
+            return
+        }
+        val token = java.util.UUID.randomUUID().toString()
+        dlToken = token
+        dlFile = null
+        dlOut = null
+        pendingName = URLUtil.guessFileName(url, cd, mime)
+        pendingMime = mime ?: ""
+        pendingFirstError = firstError
+        val js = "(async function(){try{var r=await fetch(" + JSONObject.quote(url) + ",{credentials:'include'});" +
+            "if(!r.ok){SiteBridge.fail('" + token + "','http '+r.status);return}" +
+            "var b=await r.blob();SiteBridge.begin('" + token + "');var CH=393216;" +
+            "for(var o=0;o<b.size;o+=CH){var s=await new Promise(function(res){var fr=new FileReader();fr.onload=function(){res(String(fr.result).split(',')[1]||'')};fr.readAsDataURL(b.slice(o,o+CH))});" +
+            "SiteBridge.chunk('" + token + "',s)}" +
+            "SiteBridge.end('" + token + "')}catch(e){SiteBridge.fail('" + token + "',String(e&&e.message||e))}})();"
+        w.evaluateJavascript(js, null)
+    }
+
+    private var pendingName = "book"
+    private var pendingMime = ""
+    private var pendingFirstError = ""
+
+    inner class SiteBridge {
+        @JavascriptInterface
+        fun begin(token: String) {
+            if (token != dlToken) return
+            try {
+                val dir = File(cacheDir, "dl")
+                dir.mkdirs()
+                val f = File(dir, System.currentTimeMillis().toString())
+                dlFile = f
+                dlOut = f.outputStream()
+            } catch (e: Exception) {
+                dlToken = null
+            }
+        }
+
+        @JavascriptInterface
+        fun chunk(token: String, b64: String) {
+            if (token != dlToken) return
+            try {
+                dlOut?.write(android.util.Base64.decode(b64, android.util.Base64.DEFAULT))
+            } catch (e: Exception) {
+                dlToken = null
+            }
+        }
+
+        @JavascriptInterface
+        fun end(token: String) {
+            if (token != dlToken) return
+            dlToken = null
+            try {
+                dlOut?.close()
+            } catch (e: Exception) {
+                // ignore
+            }
+            dlOut = null
+            val f = dlFile
+            val kind = if (f != null) sniff(f) else null
+            if (f == null || kind == null) {
+                runOnUiThread { toastLong("تعذّر التحميل: الموقع لم يُرجع ملف كتاب (" + pendingFirstError + ")") }
+                return
+            }
+            val finalName = cleanName(pendingName, kind)
+            runOnUiThread { handleDownloaded(f, finalName, pendingMime) }
+        }
+
+        @JavascriptInterface
+        fun fail(token: String, msg: String) {
+            if (token != dlToken) return
+            dlToken = null
+            runOnUiThread { toastLong("تعذّر التحميل: " + pendingFirstError + " / " + msg) }
+        }
     }
 
     private fun handleDownloaded(f: File, name: String, mime: String) {
