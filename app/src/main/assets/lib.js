@@ -200,7 +200,7 @@ function importNative(list){
   var OK=["pdf","docx","txt","md","epub"],n=list.length,i=0,added=0,dup=0,bad=0,ctx=window.__pickCtx||"home";
   function extOf(x){return(x.n.split(".").pop()||"").toLowerCase()}
   function fetchFile(it){return fetch(it.u).then(function(r){if(!r.ok)throw new Error("http");return r.blob()}).then(function(b){return new File([b],it.n,{type:it.m||b.type})})}
-  if(n===1&&ctx==="home"&&OK.indexOf(extOf(list[0]))>=0){
+  if(n===1&&ctx==="home"&&list[0].c!=="site"&&OK.indexOf(extOf(list[0]))>=0){
     loading(true,"جارٍ فتح الكتاب…");
     return fetchFile(list[0]).then(function(f){window.importFile(f,{open:true,from:"start"})}).catch(function(){fail("تعذّر قراءة الملف المختار.")});
   }
@@ -220,8 +220,11 @@ function importNative(list){
       });
     }).catch(function(){bad++}).then(next);
   }
+  var fromSite=list[0]&&list[0].c==="site";
   return next().then(function(){
-    loading(false);showView("libview");refresh();
+    loading(false);
+    if(fromSite){refresh();return}
+    showView("libview");refresh();
     toast("تمت إضافة "+added+" كتاب"+(dup?" · "+dup+" موجود مسبقاً":"")+(bad?" · "+bad+" تعذّرت أو غير مدعومة":""));
   });
 }

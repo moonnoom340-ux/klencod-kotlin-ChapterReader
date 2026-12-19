@@ -33,6 +33,16 @@ var backIc=document.querySelector("#start .brand .logo");
 var E=function(i){return document.getElementById(i)};
 var bk=V.querySelector('[data-ic="back"]');if(window.icon&&bk)bk.innerHTML=window.icon("back");
 
+if(window.AndroidBridge&&window.AndroidBridge.openSite){
+  var nb=document.createElement("div");nb.className="card o-u";nb.style.marginBottom="12px";
+  var nt=document.createElement("b");nt.textContent="تصفّح مكتبة نور داخل التطبيق";
+  var nd=document.createElement("div");nd.className="o-note";nd.style.margin="6px 0 10px";
+  nd.textContent="يفتح موقع مكتبة نور هنا. سجّل الدخول بحسابك المجاني في الموقع نفسه، وعندما تحمّل أي كتاب يُضاف تلقائياً إلى «كتبي». الأفضل اختيار الكتب المعلَّمة «ملكية عامة» أو «الناشر هو المؤلف»، والموقع يطلب عدم استعمال كتبه للربح أو التجارة.";
+  var nbtn=document.createElement("button");nbtn.className="o-m";nbtn.style.margin="0";nbtn.textContent="فتح مكتبة نور";
+  nbtn.onclick=function(){window.AndroidBridge.openSite("https://www.noor-book.com/")};
+  nb.appendChild(nt);nb.appendChild(nd);nb.appendChild(nbtn);
+  V.insertBefore(nb,V.querySelector(".o-s"));
+}
 function chips(box,items,cur,on){
   box.innerHTML="";
   items.forEach(function(it){
