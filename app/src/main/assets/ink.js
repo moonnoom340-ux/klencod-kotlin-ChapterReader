@@ -390,7 +390,7 @@ function copyText(t,btn){
 function jump(el,flash){
   if(!el)return;
   closeList();
-  window.scrollTo(0,Math.max(0,el.getBoundingClientRect().top+scrollY-170));
+  window.scrollTo(0,Math.max(0,el.getBoundingClientRect().top+scrollY-200));
   el.classList.add("hlfl");setTimeout(function(){el.classList.remove("hlfl")},2400);
 }
 function textItems(){
@@ -402,7 +402,7 @@ function textItems(){
 }
 function pdfLines(k){
   var b=Bk(),it=b.list[k];if(!it)return[];
-  var strokes=(H().ink[k]||[]).filter(function(s){return s.m!=="pen"&&s.p.length}),vh=it.p.getViewport({scale:1}).height,idx={};
+  var strokes=(H().ink[k]||[]).filter(function(s){return s.m!=="pen"&&s.p.length}),vh=(it.size?it.size.h:it.p.getViewport({scale:1}).height),idx={};
   strokes.forEach(function(s){
     var ys=s.p.map(function(p){return p[1]}),y0=Math.min.apply(null,ys),y1=Math.max.apply(null,ys);
     if(y1-y0>0.08)return;

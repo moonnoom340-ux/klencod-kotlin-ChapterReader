@@ -1,6 +1,6 @@
 /* © 2026 مهند رضا — جميع الحقوق محفوظة */
 (function(){
-var OWNER={name:"مهند رضا",year:2026,app:"قارئ الفصول",pkg:"com.chapterreader.app",ver:"1.0"};
+var OWNER={name:"مهند رضا",phone:"+964 771 163 7844",year:2026,app:"قارئ الفصول",pkg:"com.chapterreader.app",ver:"1.0"};
 var css=document.createElement("style");
 css.textContent=".ab-h{text-align:center;padding:22px 16px}.ab-h svg{width:72px;height:72px}.ab-h h3{margin:10px 0 2px;font-size:24px}.ab-h small{color:var(--muted)}"+
 ".ab-r{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);align-items:flex-start}.ab-r:last-child{border-bottom:0}.ab-r span{color:var(--muted);flex:none}.ab-r b{text-align:end;word-break:break-word}"+
@@ -13,6 +13,7 @@ v.innerHTML='<div class="top"><button class="ib" id="back3" aria-label="رجوع
 '<div class="card ab-h">'+(logo?logo.outerHTML:"")+'<h3>'+OWNER.app+'</h3><small>الإصدار '+OWNER.ver+'</small></div>'+
 '<div class="card" style="margin-top:14px">'+
 '<div class="ab-r"><span>المالك والمطوّر</span><b>'+OWNER.name+'</b></div>'+
+'<div class="ab-r"><span>للتواصل</span><b class="ab-fp">'+OWNER.phone+'</b></div>'+
 '<div class="ab-r"><span>حقوق النشر</span><b>© '+OWNER.year+' '+OWNER.name+'</b></div>'+
 '<div class="ab-r"><span>معرّف التطبيق</span><b class="ab-fp">'+OWNER.pkg+'</b></div>'+
 '<div class="ab-r"><span>بصمة الملكية</span><b class="ab-fp" id="abfp">…</b></div>'+
@@ -22,7 +23,7 @@ v.innerHTML='<div class="top"><button class="ib" id="back3" aria-label="رجوع
 
 var fpv="—";
 function statement(){
-  return OWNER.app+" © "+OWNER.year+" "+OWNER.name+". جميع الحقوق محفوظة. معرّف التطبيق: "+OWNER.pkg+". بصمة الملكية: "+fpv;
+  return OWNER.app+" © "+OWNER.year+" "+OWNER.name+". جميع الحقوق محفوظة. للتواصل: "+OWNER.phone+". معرّف التطبيق: "+OWNER.pkg+". بصمة الملكية: "+fpv;
 }
 try{
   var data=new TextEncoder().encode([OWNER.name,OWNER.pkg,OWNER.year].join("|"));

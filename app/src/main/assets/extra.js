@@ -26,6 +26,9 @@ function paras(tc){
     var t=l.its.map(function(i){return i.s}).join("").replace(/\s+/g," ").trim();
     if(t)lines.push({t:t,sz:l.sz,y:l.y});
   });
+  return{lines:lines,out:outFromLines(lines)};
+}
+function outFromLines(lines){
   var gaps=[];for(var i=1;i<lines.length;i++){var g=lines[i-1].y-lines[i].y;if(g>2)gaps.push(g)}
   var min=gaps.length?Math.min.apply(null,gaps):0,out=[],cur="";
   lines.forEach(function(l,i){
@@ -33,7 +36,7 @@ function paras(tc){
     cur+=(cur?" ":"")+l.t;
   });
   if(cur)out.push(cur);
-  return{lines:lines,out:out};
+  return out;
 }
 function bodySize(list){
   var m={},best=0,bv=0;
@@ -52,9 +55,27 @@ function head(x,body,strict){
 window.openPdf=function(f,name){
   if(!window.pdfjsLib){el("err").textContent="ملفات مكتبة PDF غير موجودة في مجلد assets.";return}
   pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+  var id=f.name+"|"+f.size;
   f.arrayBuffer().then(function(b){return pdfjsLib.getDocument({data:b,disableFontFace:true,cMapUrl:"https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/cmaps/",cMapPacked:true,standardFontDataUrl:"https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/standard_fonts/"}).promise}).then(function(doc){
-    return readPages(doc).then(function(list){return outlineOf(doc).then(function(o){return{list:list,outline:o,doc:doc}})});
-  }).then(function(r){loadBook({type:"pdf",list:r.list,outline:r.outline,doc:r.doc,body:bodySize(r.list),name:name})})
+    var cg=window.__cacheGet?window.__cacheGet(id):Promise.resolve(null);
+    return cg.then(function(c){
+      if(c&&c.v===2&&c.pages&&c.pages.length===doc.numPages){
+        /* analysed before: no need to read the pages again */
+        var list=c.pages.map(function(pg){
+          var lines=pg.l.map(function(a){return{t:a[0],sz:a[1],y:a[2]}});
+          return{p:null,size:{w:pg.w,h:pg.h},x:{lines:lines,out:outFromLines(lines)}};
+        });
+        return{list:list,outline:c.outline||[],doc:doc,body:c.body};
+      }
+      return readPages(doc).then(function(list){return outlineOf(doc).then(function(o){
+        var body=bodySize(list);
+        if(window.__cacheSet)window.__cacheSet(id,{v:2,body:body,outline:o,pages:list.map(function(it){
+          return{w:it.size.w,h:it.size.h,l:it.x.lines.map(function(l){return[l.t,Math.round(l.sz*100)/100,Math.round(l.y*10)/10]})};
+        })});
+        return{list:list,outline:o,doc:doc,body:body};
+      })});
+    });
+  }).then(function(r){loadBook({type:"pdf",list:r.list,outline:r.outline,doc:r.doc,body:r.body,name:name})})
   .catch(function(){fail("تعذّر قراءة ملف PDF هذا.")});
 };
 /* read the pages in small batches so big books do not freeze the phone */
@@ -63,18 +84,22 @@ function readPages(doc){
   function step(){
     if(i>=n)return Promise.resolve(out);
     var js=[],from=i;
-    for(var k=from;k<Math.min(from+BATCH,n);k++)(function(k){js.push(doc.getPage(k+1).then(function(p){return p.getTextContent().then(function(tc){out[k]={p:p,x:paras(tc)}})}))})(k);
+    for(var k=from;k<Math.min(from+BATCH,n);k++)(function(k){js.push(doc.getPage(k+1).then(function(p){return p.getTextContent().then(function(tc){var vp=p.getViewport({scale:1});out[k]={p:p,size:{w:vp.width,h:vp.height},x:paras(tc)}})}))})(k);
     i+=BATCH;
-    return Promise.all(js).then(function(){loading(true,"جارٍ تحليل الصفحات "+Math.min(i,n)+" / "+n);return step()});
+    return Promise.all(js).then(function(){loading(true,"جارٍ تحليل الصفحات "+Math.min(i,n)+" / "+n+" (مرة واحدة فقط لكل كتاب)");return step()});
   }
   return step();
 }
 function paint(d){
-  var z=parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--pz"))||1,cap=z>1.2?2600:1500,
-  p=d.p,v0=p.getViewport({scale:1}),w=Math.min(d.clientWidth||600,cap),
-  v=p.getViewport({scale:Math.min(w/v0.width*(window.devicePixelRatio||1),cap/v0.width)}),c=document.createElement("canvas");
-  c.width=v.width;c.height=v.height;
-  p.render({canvasContext:c.getContext("2d"),viewport:v}).promise.then(function(){var o=d.querySelector("canvas:not(.ink)");if(o){o.width=o.height=0;o.remove()}d.insertBefore(c,d.firstChild)}).catch(function(){});
+  var k=+d.getAttribute("data-u"),B=window.BOOK,
+  getP=d.p?Promise.resolve(d.p):(B&&B.doc?B.doc.getPage(k+1).then(function(p){d.p=p;if(B.list&&B.list[k])B.list[k].p=p;return p}):Promise.reject());
+  getP.then(function(p){
+    var z=parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--pz"))||1,cap=z>1.2?2600:1500,
+    v0=p.getViewport({scale:1}),w=Math.min(d.clientWidth||600,cap),
+    v=p.getViewport({scale:Math.min(w/v0.width*(window.devicePixelRatio||1),cap/v0.width)}),c=document.createElement("canvas");
+    c.width=v.width;c.height=v.height;
+    return p.render({canvasContext:c.getContext("2d"),viewport:v}).promise.then(function(){var o=d.querySelector("canvas:not(.ink)");if(o){o.width=o.height=0;o.remove()}d.insertBefore(c,d.firstChild)});
+  }).catch(function(){});
 }
 window.paintPage=paint;
 async function outlineOf(doc){

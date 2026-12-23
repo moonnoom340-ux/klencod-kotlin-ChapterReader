@@ -6,8 +6,8 @@ function ls(k,v){try{if(v===undefined)return LS.getItem(k);LS.setItem(k,v)}catch
 function st(n,m){return DB.transaction(n,m).objectStore(n)}
 function rq(r){return new Promise(function(a,b){r.onsuccess=function(){a(r.result)};r.onerror=function(){b(r.error)}})}
 function init(){return new Promise(function(a,b){
-  var r=indexedDB.open("chapter-reader",1);
-  r.onupgradeneeded=function(){r.result.createObjectStore("books",{keyPath:"id"});r.result.createObjectStore("files",{keyPath:"id"})};
+  var r=indexedDB.open("chapter-reader",2);
+  r.onupgradeneeded=function(){var d=r.result;["books","files","cache"].forEach(function(n){if(!d.objectStoreNames.contains(n))d.createObjectStore(n,{keyPath:"id"})})};
   r.onsuccess=function(){DB=r.result;a()};r.onerror=function(){b(r.error)};
 })}
 function shown(){return el("reader").style.display==="block"&&document.querySelector("#book>section")}
@@ -75,7 +75,7 @@ function card(m,del){
     x.onclick=function(ev){
       ev.stopPropagation();
       if(!x.dataset.c){x.dataset.c=1;x.textContent="تأكيد الحذف؟";setTimeout(function(){x.dataset.c="";x.textContent="حذف"},3000)}
-      else Promise.all([rq(st("books","readwrite").delete(m.id)),rq(st("files","readwrite").delete(m.id))]).then(refresh);
+      else Promise.all([rq(st("books","readwrite").delete(m.id)),rq(st("files","readwrite").delete(m.id)),rq(st("cache","readwrite").delete(m.id))]).then(refresh);
     };
     d.appendChild(x);
   }
@@ -106,6 +106,8 @@ function renderLib(){
   else if(!a.length)l.appendChild(mk("p","muted","لا توجد نتائج مطابقة."));
   a.forEach(function(m){l.appendChild(card(m,true))});
 }
+window.__cacheGet=function(id){return DB?rq(st("cache","readonly").get(id)).catch(function(){return null}):Promise.resolve(null)};
+window.__cacheSet=function(id,o){if(!DB)return Promise.resolve();o.id=id;return rq(st("cache","readwrite").put(o)).catch(function(){})};
 function all(){return rq(st("books","readonly").getAll()).then(function(a){a.sort(function(x,y){return y.at-x.at});return a})}
 function refresh(){
   if(!DB)return Promise.resolve();

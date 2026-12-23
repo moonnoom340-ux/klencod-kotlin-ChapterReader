@@ -164,8 +164,8 @@ function render(){
     }else{
       var pt=document.createElement("div"),shown=false;pt.className="in pt";
       for(k=b.s;k<e;k++){
-        var it=B.list[k],v=it.p.getViewport({scale:1}),d=document.createElement("div");
-        d.className="pg";d.p=it.p;d.setAttribute("data-u",k);d.style.aspectRatio=v.width+"/"+v.height;
+        var it=B.list[k],sz=it.size||{w:it.p.getViewport({scale:1}).width,h:it.p.getViewport({scale:1}).height},d=document.createElement("div");
+        d.className="pg";d.p=it.p||null;d.setAttribute("data-u",k);d.style.aspectRatio=sz.w+"/"+sz.h;
         s.appendChild(d);B.io.observe(d);B.io2.observe(d);
         if(it.x.nodes)it.x.nodes.forEach(function(p){pt.appendChild(p);if(p.dataset.tr)shown=true});
       }
