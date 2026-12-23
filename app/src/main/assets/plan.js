@@ -96,6 +96,15 @@ document.getElementById("plreset").onclick=function(){
 var open=document.getElementById("spn");
 if(open)open.onclick=function(){build();SH.open()};
 window.__planBuild=build;
+window.__reminderText=function(){
+  var B=window.BOOK;
+  if(!B||!B.bounds||B.split.mode!=="days"||!B.split.start||!B.colored)return "";
+  var t=Math.max(0,Math.min(B.colored-1,Math.floor((Date.now()-B.split.start)/864e5))),idx=-1,c=0,i;
+  for(i=0;i<B.bounds.length;i++){if(B.bounds[i].colored){if(c===t){idx=i;break}c++}}
+  if(idx<0)return "";
+  var pg=window.__pagesOf(idx);
+  return "ورد اليوم "+(t+1)+" من "+B.colored+": "+pg.count+" صفحة"+(pg.to>pg.from?" (من "+pg.from+" إلى "+pg.to+")":"");
+};
 
 /* ---------- progress inside the current colored section (shown in the header) ---------- */
 var hdr=document.querySelector("header"),sp=document.createElement("div");
@@ -130,6 +139,17 @@ function upd(){
     var r2=secs[k].getBoundingClientRect(),span=Math.max(1,r2.height-(innerHeight-hb)),fr=Math.max(0,Math.min(1,(hb-r2.top)/span)),x;
     done=fr*N;if(done>=N-0.3)done=N;x=Math.min(N,Math.max(1,Math.ceil(done)));
     txt=done>=N-0.3?"اكتمل ✓ · ≈ "+N+" صفحة":"≈ صفحة "+x+" من "+N+" · المتبقي "+Math.max(0,N-x);
+  }
+  if(done>=N){
+    var dn=B.split.done||(B.split.done=[]);
+    if(dn.indexOf(ci)<0){
+      dn.push(ci);B.ver=(B.ver||0)+1;
+      var nx=-1;for(i=k+1;i<B.bounds.length;i++){if(B.bounds[i].colored){nx=i;break}}
+      var msg=ci>=B.colored-1?"مبارك! أنهيت الكتاب كله 🎉":(days?"أحسنت! أنهيت ورد اليوم "+(ci+1)+" 🎉":"أحسنت! أنهيت «"+b.title+"» 🎉");
+      if(days&&nx>=0)msg+=" · غداً "+window.__pagesOf(nx).count+" صفحة";
+      if(window.toast)window.toast(msg);
+      if(window.saveNow)window.saveNow();
+    }
   }
   bb.textContent=txt+" · "+Math.round(done/N*100)+"%";
   bar.style.width=Math.round(done/N*100)+"%";

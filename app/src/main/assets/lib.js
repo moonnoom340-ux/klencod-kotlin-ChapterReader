@@ -27,8 +27,17 @@ function saveNow(){
   var sig=cur.id+"|"+p.ch+"|"+Math.round(p.f*300)+"|"+(window.BOOK?window.BOOK.ver||0:0);
   if(sig===lastSig)return;lastSig=sig;
   try{st("books","readwrite").put({id:cur.id,name:cur.name,at:Date.now(),pos:p,chs:document.querySelectorAll(".ch").length,split:window.BOOK?window.BOOK.split:null,hl:window.BOOK?window.BOOK.hl:null})}catch(e){}
+  try{
+    if(window.AndroidBridge&&window.AndroidBridge.setReminderText){
+      var rt=window.__reminderText?window.__reminderText():"";
+      window.AndroidBridge.setReminderText((rt?rt+" · ":"")+"تابع «"+cur.name.replace(/\.[^.]+$/,"")+"» — وصلت إلى "+Math.round(p.pct*100)+"%");
+    }
+  }catch(e){}
 }
 window.saveNow=function(){saveNow()};
+window.__dbAll=function(){return all()};
+window.__fileBlob=function(id){return rq(st("files","readonly").get(id)).then(function(r){return r&&r.blob})};
+function bk(){if(window.__bkSchedule)window.__bkSchedule()}
 function restore(p){
   var go=function(){
     var secs=document.querySelectorAll("#book>section"),s=secs[Math.min(p.ch,secs.length-1)];if(!s)return;
@@ -75,7 +84,7 @@ function card(m,del){
     x.onclick=function(ev){
       ev.stopPropagation();
       if(!x.dataset.c){x.dataset.c=1;x.textContent="تأكيد الحذف؟";setTimeout(function(){x.dataset.c="";x.textContent="حذف"},3000)}
-      else Promise.all([rq(st("books","readwrite").delete(m.id)),rq(st("files","readwrite").delete(m.id)),rq(st("cache","readwrite").delete(m.id))]).then(refresh);
+      else Promise.all([rq(st("books","readwrite").delete(m.id)),rq(st("files","readwrite").delete(m.id)),rq(st("cache","readwrite").delete(m.id))]).then(function(){if(window.__bkDelete)window.__bkDelete(m);bk()}).then(refresh);
     };
     d.appendChild(x);
   }
@@ -88,6 +97,7 @@ function hero(a){
   if(!a.length){
     c.appendChild(mk("h2","","ابدأ بكتابك الأول"));
     c.appendChild(mk("small","","ارفع كتاباً فيلوّن لك كل فصل بلون مختلف، ويحفظ مكانك تلقائياً."));
+    if(window.__bkRestoreStart){var rb=mk("button","cta","استعادة كتبي من نسخة احتياطية");rb.style.marginTop="12px";rb.onclick=function(){window.__bkRestoreStart()};c.appendChild(rb)}
   }else{
     var m=a[0];
     c.appendChild(mk("small","","متابعة القراءة"));
@@ -137,14 +147,14 @@ var au=el("auto");au.checked=ls("auto")==="1";au.onchange=function(){ls("auto",a
 el("goLib").onclick=function(){showView("libview");refresh()};
 el("goSet").onclick=function(){showView("setview")};
 el("back1").onclick=el("back2").onclick=function(){showView("start");refresh()};
-el("again").addEventListener("click",function(){saveNow();cur=null;setTimeout(refresh,400)},true);
+el("again").addEventListener("click",function(){saveNow();cur=null;bk();setTimeout(refresh,400)},true);
 
 /* ---- phone back button ---- */
 window.goBack=function(){
   if(window.closeSplit&&window.closeSplit())return true;
   var tp=document.getElementById("tp");
   if(tp&&tp.classList.contains("on")){tp.classList.remove("on");return true}
-  if(el("reader").style.display==="block"){var to=(window.__from==="libview"||window.__from==="onview")?window.__from:"start";saveNow();cur=null;window.__from="start";showView(to);setTimeout(refresh,300);return true}
+  if(el("reader").style.display==="block"){var to=(window.__from==="libview"||window.__from==="onview")?window.__from:"start";saveNow();cur=null;bk();window.__from="start";showView(to);setTimeout(refresh,300);return true}
   if(el("onview")&&el("onview").style.display==="block"){if(window.onBack&&window.onBack())return true;showView("start");refresh();return true}
   if(el("aboutview").style.display==="block"){showView("setview");return true}
   if(el("hlview")&&el("hlview").style.display==="block"){window.closeHl();return true}
@@ -172,7 +182,7 @@ window.importMany=function(files){
     }).catch(function(){bad++}).then(next);
   }
   return next().then(function(){
-    loading(false);showView("libview");refresh();
+    loading(false);showView("libview");refresh();bk();
     toast("تمت إضافة "+added+" كتاب"+(dup?" · "+dup+" موجود مسبقاً":"")+(bad?" · "+bad+" غير مدعوم":""));
   });
 };
@@ -199,10 +209,10 @@ window.onNativePicked=function(list){
   if(DB)go();else if(window.__initP)window.__initP.then(go);
 };
 function importNative(list){
-  var OK=["pdf","docx","txt","md","epub"],n=list.length,i=0,added=0,dup=0,bad=0,ctx=window.__pickCtx||"home";
+  var OK=["pdf","docx","txt","md","epub"],n=list.length,i=0,added=0,dup=0,bad=0,ctx=window.__pickCtx||"home",addedIds={};
   function extOf(x){return(x.n.split(".").pop()||"").toLowerCase()}
   function fetchFile(it){return fetch(it.u).then(function(r){if(!r.ok)throw new Error("http");return r.blob()}).then(function(b){return new File([b],it.n,{type:it.m||b.type})})}
-  if(n===1&&ctx==="home"&&list[0].c!=="site"&&OK.indexOf(extOf(list[0]))>=0){
+  if(n===1&&ctx==="home"&&list[0].c!=="site"&&list[0].c!=="restore"&&OK.indexOf(extOf(list[0]))>=0){
     loading(true,"جارٍ فتح الكتاب…");
     return fetchFile(list[0]).then(function(f){window.importFile(f,{open:true,from:"start"})}).catch(function(){fail("تعذّر قراءة الملف المختار.")});
   }
@@ -218,16 +228,31 @@ function importNative(list){
         var id=f.name+"|"+f.size;
         return rq(st("files","readwrite").put({id:id,blob:f})).then(function(){
           return rq(st("books","readwrite").put({id:id,name:f.name,at:Date.now()-(n-i),pos:null,chs:0,split:null,hl:null}));
-        }).then(function(){added++});
+        }).then(function(){added++;addedIds[id]=1});
       });
     }).catch(function(){bad++}).then(next);
   }
+  function applyRestoreMeta(){
+    var m=window.__restoreMeta;window.__restoreMeta=null;
+    if(!m||!m.books)return Promise.resolve();
+    var chain=Promise.resolve();
+    m.books.forEach(function(b){
+      if(!addedIds[b.id])return;
+      chain=chain.then(function(){return rq(st("books","readonly").get(b.id))}).then(function(rec){
+        if(!rec)return;
+        rec.pos=b.pos||rec.pos;rec.split=b.split||rec.split;rec.hl=b.hl||rec.hl;rec.chs=b.chs||rec.chs;rec.at=b.at||rec.at;
+        return rq(st("books","readwrite").put(rec));
+      }).catch(function(){});
+    });
+    return chain;
+  }
+  var restoring=list[0]&&list[0].c==="restore";
   var fromSite=list[0]&&list[0].c==="site";
-  return next().then(function(){
+  return next().then(function(){return restoring?applyRestoreMeta():null}).then(function(){
     loading(false);
-    if(fromSite){refresh();return}
-    showView("libview");refresh();
-    toast("تمت إضافة "+added+" كتاب"+(dup?" · "+dup+" موجود مسبقاً":"")+(bad?" · "+bad+" تعذّرت أو غير مدعومة":""));
+    if(fromSite){refresh();bk();return}
+    showView("libview");refresh();bk();
+    toast((restoring?"تمت استعادة ":"تمت إضافة ")+added+" كتاب"+(dup?" · "+dup+" موجود مسبقاً":"")+(bad?" · "+bad+" تعذّرت أو غير مدعومة":""));
   });
 }
 
@@ -240,8 +265,9 @@ window.importFile=function(f,o){
     return put.then(function(){return rq(st("books","readonly").get(id))}).then(function(old){
       if(old)return;
       return rq(st("books","readwrite").put({id:id,name:f.name,at:Date.now(),pos:null,chs:0,split:null,hl:null}));
-    }).then(refresh);
+    }).then(refresh).then(bk);
   }
+  put.then(bk);
   window.__from=o.from||"start";
   window.__pendingSplit=null;window.__pendingHl=null;
   var c=cur={id:id,name:f.name,ready:false};

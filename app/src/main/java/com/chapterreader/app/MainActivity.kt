@@ -1,7 +1,14 @@
 // © 2026 مهند رضا — جميع الحقوق محفوظة / All rights reserved
 package com.chapterreader.app
 
+import android.Manifest
 import android.app.Activity
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.util.Base64
+import androidx.core.content.ContextCompat
+import androidx.documentfile.provider.DocumentFile
 import android.net.Uri
 import android.graphics.Color
 import android.view.Gravity
@@ -44,6 +51,75 @@ class MainActivity : AppCompatActivity() {
     private var pickedUris: List<Uri> = emptyList()
     private var pendingPicked: String? = null
     private var pageReady = false
+    private val prefs by lazy { getSharedPreferences("cr", MODE_PRIVATE) }
+    private var bkOut: java.io.OutputStream? = null
+    private var reminderPending: IntArray? = null
+
+    private fun evalJs(js: String) {
+        if (pageReady) web.evaluateJavascript(js, null)
+    }
+
+    // ---- daily reading reminder ----
+    private val notifPerm =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            val p = reminderPending
+            if (p != null) {
+                reminderPending = null
+                Reminder.schedule(this, p[0], p[1])
+                if (!granted) {
+                    Toast.makeText(this, "فعّل الإشعارات للتطبيق من إعدادات النظام لتصلك التذكيرات", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+
+    private fun applyReminder(on: Boolean, hour: Int, minute: Int) {
+        prefs.edit().putBoolean("rem_on", on).putInt("rem_h", hour).putInt("rem_m", minute).apply()
+        if (!on) {
+            Reminder.cancel(this)
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            reminderPending = intArrayOf(hour, minute)
+            notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            Reminder.schedule(this, hour, minute)
+        }
+    }
+
+    // ---- backup folder (survives uninstalling the app) ----
+    private val treePicker =
+        registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+            if (uri != null) {
+                try {
+                    contentResolver.takePersistableUriPermission(
+                        uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                    )
+                } catch (e: Exception) {
+                    // keep going; the permission may already be held
+                }
+                prefs.edit().putString("bk", uri.toString()).apply()
+                evalJs("window.onBackupFolder&&window.onBackupFolder()")
+            }
+        }
+
+    private fun backupRoot(): DocumentFile? {
+        val s = prefs.getString("bk", null) ?: return null
+        return try {
+            DocumentFile.fromTreeUri(this, Uri.parse(s))
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun backupBooksDir(create: Boolean): DocumentFile? {
+        val r = backupRoot() ?: return null
+        val d = r.findFile("books")
+        if (d != null) return d
+        return if (create) r.createDirectory("books") else null
+    }
 
     // Picks many books at once with the system document picker (independent of the web file chooser)
     private val multiPicker =
@@ -337,6 +413,122 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun openSite(url: String) {
             runOnUiThread { openSiteView(url) }
+        }
+
+        // ---- reminder ----
+        @JavascriptInterface
+        fun setReminder(on: Boolean, hour: Int, minute: Int) {
+            runOnUiThread { applyReminder(on, hour, minute) }
+        }
+
+        @JavascriptInterface
+        fun setReminderText(text: String) {
+            prefs.edit().putString("rem_text", text).apply()
+        }
+
+        @JavascriptInterface
+        fun reminderState(): String {
+            val o = JSONObject()
+            o.put("on", prefs.getBoolean("rem_on", false))
+            o.put("h", prefs.getInt("rem_h", 20))
+            o.put("m", prefs.getInt("rem_m", 0))
+            return o.toString()
+        }
+
+        // ---- backup ----
+        @JavascriptInterface
+        fun backupFolder(): String {
+            val r = backupRoot()
+            return if (r != null && r.canWrite()) (r.name ?: "المجلد") else ""
+        }
+
+        @JavascriptInterface
+        fun chooseBackupFolder() {
+            runOnUiThread { treePicker.launch(null) }
+        }
+
+        @JavascriptInterface
+        fun backupHas(name: String, size: Long): Boolean {
+            val d = backupBooksDir(false) ?: return false
+            val f = d.findFile(name) ?: return false
+            return f.length() == size
+        }
+
+        @JavascriptInterface
+        fun backupBegin(name: String, isMeta: Boolean): Boolean {
+            try {
+                bkOut?.close()
+                bkOut = null
+                val dir = (if (isMeta) backupRoot() else backupBooksDir(true)) ?: return false
+                val old = dir.findFile(name)
+                if (old != null) old.delete()
+                val f = dir.createFile(if (isMeta) "application/json" else "application/octet-stream", name) ?: return false
+                bkOut = contentResolver.openOutputStream(f.uri, "w")
+                return bkOut != null
+            } catch (e: Exception) {
+                return false
+            }
+        }
+
+        @JavascriptInterface
+        fun backupChunk(b64: String): Boolean {
+            return try {
+                bkOut?.write(Base64.decode(b64, Base64.DEFAULT))
+                true
+            } catch (e: Exception) {
+                false
+            }
+        }
+
+        @JavascriptInterface
+        fun backupEnd() {
+            try {
+                bkOut?.close()
+            } catch (e: Exception) {
+                // ignore
+            }
+            bkOut = null
+        }
+
+        @JavascriptInterface
+        fun backupDelete(name: String) {
+            try {
+                backupBooksDir(false)?.findFile(name)?.delete()
+            } catch (e: Exception) {
+                // ignore
+            }
+        }
+
+        @JavascriptInterface
+        fun backupList(): String {
+            val d = backupBooksDir(false) ?: return "[]"
+            val arr = JSONArray()
+            val base = pickedUris.size
+            val uris = ArrayList<Uri>()
+            for (f in d.listFiles()) {
+                val n = f.name ?: continue
+                if (!f.isFile) continue
+                val o = JSONObject()
+                o.put("n", n)
+                o.put("s", f.length())
+                o.put("u", "/picked/${base + uris.size}")
+                o.put("m", f.type ?: "")
+                arr.put(o)
+                uris.add(f.uri)
+            }
+            pickedUris = pickedUris + uris
+            return arr.toString()
+        }
+
+        @JavascriptInterface
+        fun backupReadMeta(): String {
+            val r = backupRoot() ?: return ""
+            val f = r.findFile("library.json") ?: return ""
+            return try {
+                contentResolver.openInputStream(f.uri)?.use { String(it.readBytes(), Charsets.UTF_8) } ?: ""
+            } catch (e: Exception) {
+                ""
+            }
         }
     }
 

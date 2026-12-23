@@ -196,8 +196,8 @@ function recompute(keep){
 /* ---------- loading ---------- */
 function build(spec,ps){
   var b={type:spec.type,name:spec.name,outline:spec.outline||[],body:spec.body||0,
-    split:{mode:"auto",pn:10,dn:30,marks:[],start:0}};
-  if(ps&&ps.mode){b.split.mode=ps.mode;b.split.pn=ps.pn||10;b.split.dn=ps.dn||30;b.split.marks=(ps.marks||[]).slice();b.split.start=ps.start||0}
+    split:{mode:"auto",pn:10,dn:30,marks:[],start:0,done:[]}};
+  if(ps&&ps.mode){b.split.mode=ps.mode;b.split.pn=ps.pn||10;b.split.dn=ps.dn||30;b.split.marks=(ps.marks||[]).slice();b.split.start=ps.start||0;b.split.done=(ps.done||[]).slice()}
   if(spec.type==="text"){
     b.items=spec.items;
     b.units=spec.items.map(function(it,k){var t=(it.node.textContent||"").trim();it.node.setAttribute("data-u",k);return{t:t,it:it}});
