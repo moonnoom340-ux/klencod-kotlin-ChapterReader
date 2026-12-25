@@ -137,7 +137,7 @@ function dl(url,signal,prog){
     return pump();
   });
 }
-function download(url,name,open,from){
+function download(url,name,open,from,src){
   var ctl=typeof AbortController!=="undefined"?new AbortController():null;
   var cancel=function(){if(ctl)ctl.abort();loading(false)};
   loading(true,"جارٍ التحميل…",cancel);
@@ -145,7 +145,7 @@ function download(url,name,open,from){
     if(!blob||!blob.size)throw new Error("empty");
     loading(false);SH.close();
     var f=new File([blob],name,{type:blob.type||""});
-    return window.importFile(f,{open:open,from:"onview"}).then(function(){if(!open)toast("تمت إضافة الكتاب إلى كتبي")});
+    return window.importFile(f,{open:open,from:"onview",src:src||null}).then(function(){if(!open)toast("تمت إضافة الكتاب إلى كتبي")});
   }).catch(function(e){
     loading(false);
     if(e&&e.name==="AbortError")return;
@@ -186,7 +186,7 @@ function openDetail(it){
       var name=safeName(it.title)+ext(f.kind),url=fileUrl(it.identifier,f.name);
       function go(open){return function(){
         if(big&&!this.dataset.c){var s=this;s.dataset.c=1;var o=s.textContent;s.textContent="تأكيد؟";setTimeout(function(){s.dataset.c="";s.textContent=o},3000);return}
-        download(url,name,open,"onview");
+        download(url,name,open,"onview",{t:"ia",id:it.identifier,f:f.name});
       }}
       b1.onclick=go(true);b2.onclick=go(false);
       row.appendChild(tx);row.appendChild(b1);row.appendChild(b2);box.appendChild(row);
@@ -204,7 +204,12 @@ E("ourlgo").onclick=function(){
   var nm=decodeURIComponent((u.split("?")[0].split("/").pop()||"book"));
   var m=nm.match(/\.(pdf|docx|txt|epub)$/i);
   if(!m){toast("الرابط يجب أن ينتهي بـ pdf أو epub أو docx أو txt");return}
-  download(u,safeName(nm.replace(/\.[^.]+$/,""))+"."+m[1].toLowerCase(),true,"onview");
+  download(u,safeName(nm.replace(/\.[^.]+$/,""))+"."+m[1].toLowerCase(),true,"onview",{t:"url",u:u});
+};
+window.__redownload=function(src,name){
+  if(!src)return;
+  if(src.t==="ia")download(fileUrl(src.id,src.f),name,false,"libview",src);
+  else if(src.t==="url")download(src.u,name,false,"libview",src);
 };
 window.__onTest={pick:pick,qstr:qstr,Q:Q,fileUrl:fileUrl};
 })();

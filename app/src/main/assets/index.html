@@ -117,6 +117,7 @@ button:focus-visible,.chip:focus-visible{outline:2px solid var(--ink);outline-of
 <div class="view" id="aboutview"></div>
 <div class="view" id="hlview"></div>
 <div class="view" id="onview"></div>
+<div class="view" id="accview"></div>
 <div id="reader">
   <header>
     <div class="row"><button class="ib" id="again" aria-label="الرئيسية"><svg viewBox="0 0 24 24"><path d="M3.5 11.5 12 4l8.5 7.5M5.5 10v9.5h13V10"/></svg></button><span class="t" id="title"></span></div>
@@ -131,7 +132,7 @@ var EXC=/^\s*(الفصل|الباب)\s+(التالي|السابق|القادم|�
 var PLAIN=/^\s*(الفهرس|فهرس|المراجع|المصادر|قائمة المصادر|الخاتمة|خاتمة|الملاحق|ملحق|contents|table of contents|index|bibliography|references|appendix|epilogue)\s*[:\-]?\s*$/i;
 var el=function(id){return document.getElementById(id)};
 var fs=19;
-var VIEWS=["start","libview","setview","aboutview","hlview","onview","reader"];
+var VIEWS=["start","libview","setview","aboutview","hlview","onview","accview","reader"];
 (function(){
   var st=document.createElement("style");
   st.textContent="#ld{position:fixed;inset:0;z-index:40;display:none;align-items:center;justify-content:center;background:rgba(10,14,30,.45);backdrop-filter:blur(3px)}#ld.on{display:flex}#ld .b{background:var(--card);color:var(--ink);border-radius:22px;padding:20px 26px;display:flex;align-items:center;gap:14px;font-weight:700;box-shadow:0 18px 44px -14px rgba(0,0,0,.55)}#ld i{width:26px;height:26px;border-radius:50%;border:3px solid var(--line);border-top-color:#4f46e5;animation:ldr .8s linear infinite}@keyframes ldr{to{transform:rotate(360deg)}}";
@@ -257,6 +258,7 @@ el("again").onclick=function(){showView("start");el("file").value=""};
 <script src="plan.js"></script>
 <script src="online.js"></script>
 <script src="backup.js"></script>
+<script src="account.js"></script>
 <script src="epub.js"></script>
 </body>
 </html>
