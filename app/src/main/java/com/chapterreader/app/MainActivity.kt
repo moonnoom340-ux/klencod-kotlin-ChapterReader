@@ -2,6 +2,13 @@
 package com.chapterreader.app
 
 import android.Manifest
+import androidx.activity.result.IntentSenderRequest
+import com.google.android.gms.auth.api.identity.AuthorizationRequest
+import com.google.android.gms.auth.api.identity.AuthorizationResult
+import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.common.Scopes
+import com.google.android.gms.common.api.Scope
+import java.security.MessageDigest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -57,6 +64,55 @@ class MainActivity : AppCompatActivity() {
 
     private fun evalJs(js: String) {
         if (pageReady) web.evaluateJavascript(js, null)
+    }
+
+    // ---- Google account (access to the app's private folder in the user's own Google Drive) ----
+    private val authLauncher =
+        registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r ->
+            try {
+                val res = Identity.getAuthorizationClient(this).getAuthorizationResultFromIntent(r.data)
+                deliverAuth(res)
+            } catch (e: Exception) {
+                deliverAuthError(e.message ?: "cancelled")
+            }
+        }
+
+    private fun startAuth() {
+        val req = AuthorizationRequest.builder()
+            .setRequestedScopes(
+                listOf(Scope("https://www.googleapis.com/auth/drive.appdata"), Scope(Scopes.EMAIL))
+            )
+            .build()
+        Identity.getAuthorizationClient(this)
+            .authorize(req)
+            .addOnSuccessListener { res ->
+                if (res.hasResolution()) {
+                    val pi = res.pendingIntent
+                    if (pi != null) {
+                        authLauncher.launch(IntentSenderRequest.Builder(pi).build())
+                    } else {
+                        deliverAuthError("no resolution")
+                    }
+                } else {
+                    deliverAuth(res)
+                }
+            }
+            .addOnFailureListener { e -> deliverAuthError(e.message ?: "failed") }
+    }
+
+    private fun deliverAuth(res: AuthorizationResult) {
+        val o = JSONObject()
+        o.put("ok", true)
+        o.put("token", res.accessToken ?: "")
+        o.put("email", res.toGoogleSignInAccount()?.email ?: "")
+        evalJs("window.onGoogleAuth&&window.onGoogleAuth(" + o.toString() + ")")
+    }
+
+    private fun deliverAuthError(msg: String) {
+        val o = JSONObject()
+        o.put("ok", false)
+        o.put("error", msg)
+        evalJs("window.onGoogleAuth&&window.onGoogleAuth(" + o.toString() + ")")
     }
 
     // ---- daily reading reminder ----
@@ -413,6 +469,33 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun openSite(url: String) {
             runOnUiThread { openSiteView(url) }
+        }
+
+        // ---- Google account ----
+        @JavascriptInterface
+        fun googleAuth() {
+            runOnUiThread { startAuth() }
+        }
+
+        @Suppress("DEPRECATION")
+        @JavascriptInterface
+        fun signingSha1(): String {
+            var out = ""
+            try {
+                val sigs: Array<android.content.pm.Signature>? = if (Build.VERSION.SDK_INT >= 28) {
+                    packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+                        .signingInfo?.apkContentsSigners
+                } else {
+                    packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNATURES).signatures
+                }
+                val b = sigs?.firstOrNull()?.toByteArray()
+                if (b != null) {
+                    out = MessageDigest.getInstance("SHA-1").digest(b).joinToString(":") { "%02X".format(it) }
+                }
+            } catch (e: Exception) {
+                // leave empty
+            }
+            return out
         }
 
         // ---- reminder ----

@@ -100,7 +100,7 @@ function hero(a){
   if(!a.length){
     c.appendChild(mk("h2","","ابدأ بكتابك الأول"));
     c.appendChild(mk("small","","ارفع كتاباً فيلوّن لك كل فصل بلون مختلف، ويحفظ مكانك تلقائياً."));
-    if(window.__bkRestoreStart){var rb=mk("button","cta","استعادة كتبي من نسخة احتياطية");rb.style.marginTop="12px";rb.onclick=function(){window.__bkRestoreStart()};c.appendChild(rb)}
+    if(window.__bkRestoreStart){var rb=mk("button","cta","استعادة كتبي من حسابي");rb.style.marginTop="12px";rb.onclick=function(){window.__bkRestoreStart()};c.appendChild(rb)}
   }else{
     var m=a[0];
     c.appendChild(mk("small","","متابعة القراءة"));
